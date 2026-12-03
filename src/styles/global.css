@@ -34,7 +34,7 @@ html.dark {
 }
 
 html {
-  font-size: 18px;
+  font-size: clamp(112.5%, 0.75rem + 1.25vw, 168.75%);
 }
 
 body {
@@ -122,8 +122,8 @@ h2 .meta {
 }
 .me {
   float: right;
-  width: 96px;
-  height: 96px;
+  width: 5.333rem;
+  height: 5.333rem;
   margin: 0 0 0.5rem 1rem;
   border-radius: 50%;
   object-fit: cover;
@@ -166,12 +166,11 @@ pre {
   overflow-x: auto;
   font-size: 0.85em;
 }
-@media (max-width: 480px) {
-  html { font-size: 17px; }
+@media (max-width: 720px) {
   .list .row { flex-direction: column; gap: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  header, .animate { animation: none; transition: none; }
+  header { animation: none; transition: none; }
 }
 header a,
 footer a {
@@ -214,15 +213,6 @@ article {
     color: var(--link);
     @apply underline underline-offset-2;
   }
-}
-
-.animate {
-  @apply opacity-0 translate-y-3;
-  @apply transition-all duration-700 ease-out;
-}
-
-.animate.show {
-  @apply opacity-100 translate-y-0;
 }
 
 html #back-to-top {
