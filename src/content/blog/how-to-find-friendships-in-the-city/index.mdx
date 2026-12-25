@@ -27,11 +27,15 @@ Well... There are social networks, like Instagram, which can help you see these 
 
 In this blog, I'm going to show you how to find friendships in sparse mobility data using the RECAST algorithm ([Vaz de Melo et al. (2015](https://doi.org/10.1016/j.peva.2015.01.005)) with [Fastkit-Mobility](https://github.com/gefgu/fastmob), and investigate the friendship behavior of 100.000 individuals in Japan through 75 days, understanding how many friends they have, how much they meet each other, what they do together and how their friendship fit their daily routines.
 
+## The data
+
 For this analysis, I'm going to use the YJMOB100k dataset ([Yabe et al. (2024)](https://doi.org/10.1038/s41597-024-03237-9)), which "contains 100,000 individuals' mobility trajectories across a 75 day period from an undisclosed, highly populated metropolitan area in Japan. The location pings are discretized into 500m x 500m grid cells and the timestamps are rounded up into 30-min bins." The data comes from mobile phone location data provided by Yahoo Japan Corporation.
 
 <Figure src={map} alt="Map of the reconstructed grid around Nagoya" caption="Color: different people seen in each cell, from 10 (light) to over 10,000 (dark), log scale." />
 
 While the original dataset used an undisclosed region, researchers eventually found out ([Abhishek Kumar et al. (2026)](https://dx.doi.org/10.1145/3779208.38059)) that the city was Nagoya, Japan, and then we can match the data to the actual city.
+
+## How RECAST works
 
 To estimate the social network, we are going to use the RECAST (Random rElationship ClASsifier sTrategy), proposed by Melo et al (2015), which separates random encounters from social ties, using two social features: frequent interactions and shared acquaintances.
 
@@ -57,6 +61,8 @@ Finally, the algorithm uses a parameter $p_{rnd}$ to estimate the values of regu
 
 If the regularity and topological overlap of an edge in the graph are higher than the threshold, then they are defined as friends. If only the regularity is higher than the threshold, then they are defined as bridges, people who meet often (like work), but don't share friend groups (familiar strangers). If only the topological overlap is higher than the threshold, then they are defined as acquaintances, people who see each other in birthday parties and other events from their common friends. Otherwise, they are classified as random encounters.
 
+## Running it with Fastkit-Mobility
+
 I can easily apply this to the YJMOB100k dataset using the open-source Fastkit-Mobility, which implements the algorithm in a fancy fast way:
 
 ```python
@@ -75,6 +81,8 @@ result = recast_from_staypoints(
 In this case, the `stays` data table has the uid, location_id, started_at and finished_at columns. The `cells` has the `location_id`, `center_lat` and `center_lng`.
 
 The result has the shape: `source_users`, `target_users`, `edge_persistence`, `topological_overlap`, and `classes`, that is, the dataframe representing the social network. For our data, it had 12,032,513 edges with 709,285 (5,8%) being classified as friends. Fastkit-Mobility was able to process all of this in 43.4 seconds, from the daily graph creation, aggregation, random replica construction and the classification. For reference, raw YJMOB has 111M pings, which are processed into 12M staypoints.
+
+## What the friendships look like
 
 Now, looking to this result set, we can verify how many friends each person has, and how it varies based on the $p_{rnd}$ parameter:
 
@@ -95,6 +103,8 @@ Finally, we study how friends fit in the daily routines of people. For example, 
 <Figure src={sharedMotifNode} alt="Two example daily routines that overlap at the same work cell" caption="Two people with different daily routines share a half-hour stay in the same work cell." />
 
 ---
+
+## Under the hood
 
 Now, a quick overview of how the RECAST algorithm is implemented in an efficient manner in fastkit-mobility.
 

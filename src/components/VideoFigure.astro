@@ -4,15 +4,20 @@ interface Props {
   width: number;
   height: number;
   description: string;
+  /** Short visible caption; the description is shown when left out. */
+  caption?: string;
+  poster?: string;
+  /** Break out of the text column on wide screens, like Pair. */
+  wide?: boolean;
 }
 
-const { src, width, height, description } = Astro.props;
+const { src, width, height, description, caption, poster, wide } = Astro.props;
 ---
 
-<figure class="video-figure">
+<figure class:list={["video-figure", { wide }]}>
   <site-video>
     <div class="player">
-      <video src={src} width={width} height={height} aria-label={description}
+      <video src={src} poster={poster} width={width} height={height} aria-label={description}
         autoplay muted loop playsinline controls preload="auto"></video>
       <div class="overlay" hidden>
         <p role="status"></p>
@@ -20,7 +25,7 @@ const { src, width, height, description } = Astro.props;
       </div>
     </div>
   </site-video>
-  <figcaption>{description}</figcaption>
+  <figcaption>{caption ?? description}</figcaption>
 </figure>
 
 <script>
@@ -99,6 +104,15 @@ const { src, width, height, description } = Astro.props;
 
   .overlay p {
     margin: 0;
+  }
+
+  @media (min-width: 1100px) {
+    .wide {
+      width: min(var(--breakout), 1380px);
+      position: relative;
+      left: 50%;
+      transform: translateX(-50%);
+    }
   }
 
   button {

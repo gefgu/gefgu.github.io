@@ -1,9 +1,10 @@
 ---
-// A highlighted summary box. Put the summary in the default slot.
+// A highlighted box for a summary or a note. Put the text in the default slot.
+const { label = "TL;DR" } = Astro.props;
 ---
 
 <aside class="tldr">
-  <span class="label">TL;DR</span>
+  <span class="label">{label}</span>
   <div><slot /></div>
 </aside>
 

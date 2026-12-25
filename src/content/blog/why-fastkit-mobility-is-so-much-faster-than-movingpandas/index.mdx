@@ -35,7 +35,9 @@ movingpandas spends most of the time creating, sorting and moving objects in mem
 
 Here we go [again](https://gustavohsantos.com/blog/why-fastkit-mobility-is-so-much-faster/)... On this post I'm going to explain what makes Fastkit-Mobility (the Python package is called `fastmob`) so much faster than movingpandas, focusing in some trajectory pre-processing functions. 
 
-As you may know, mobility libraries are important. It allows you to compute useful metrics and clean your data, so your analysis make sense. Today, we are going to review movingpandas, which I believe is the most popular (~1400 ⭐ Github stars - consider giving just one for [fastkit-mobility](https://github.com/gefgu/fastmob)) mobility library today, and that is still actively maintained (going strong 💪 for 8 years). Appearing around 2018-2019, led by Anita Graser, movingpandas created wrappers for GeoDataFrame with movement-aware methods for movement analysis. It includes splitters/segmentation methods (e.g. time, speed, stops, angle change), cleaners for outliers (e.g. speed), stop-detection, and many other functionalities (e.g simplification of trajectories, clustering, and others). 
+As you may know, mobility libraries are important. It allows you to compute useful metrics and clean your data, so your analysis make sense. Today, we are going to review movingpandas, which I believe is the most popular (~1400 ⭐ Github stars - consider giving just one for [fastkit-mobility](https://github.com/gefgu/fastmob)) mobility library today, and that is still actively maintained (going strong 💪 for 8 years). Appearing around 2018-2019, led by Anita Graser, movingpandas created wrappers for GeoDataFrame with movement-aware methods for movement analysis. It includes splitters/segmentation methods (e.g. time, speed, stops, angle change), cleaners for outliers (e.g. speed), stop-detection, and many other functionalities (e.g simplification of trajectories, clustering, and others).
+
+## What segmentation does
 
 Today, I'm focusing on the segmentation methods to illustrate how Fastkit-Mobility, which implements most methods of movingpandas, can return the same computation hundreds (or even thousands) times faster. A segmentation method splits a trajectory into distinct segments based on some criteria. For example, the picture below shows a a real GeoLife drive in Beijing, segmented by angle:
 
@@ -56,6 +58,8 @@ The angle segmentation works by comparing, for every point, its heading with the
 </div>
 
 </SideBySide>
+
+## Benchmarks
 
 Now, to ground our review in a reproducible environment, I'm going to use the Geolife dataset. It provides ~25M GPS points from 182 users, collected by Microsoft Research Asia in Beijing between 2007 and 2012. This gps data was sampled every few seconds, making it a good candidate to illustrate segmentation methods. Also, the big amount of data allows me to show how both libraries scale. All of the code used in this benchmark is available on a [github repository ](https://github.com/gefgu/fastmob-vs-movingpandas)(AI-made and human reviewed). The code snippets below are simplified, but there is a simple and reproducible Google Colab for you to check out (with %timeit cells showing similar numbers).
 
@@ -119,6 +123,8 @@ With this established, let's go to understand what makes movingpandas so slow (a
 Disclaimer: This ran on my computer while I was writing this blog post, so there is some load that might bias the result into a more real-world scenario...
 
 ---
+
+## Inside movingpandas
 
 I will focus on the angle change criteria for segmentation but the other criteria are similar, so this should give you a pretty good overview:
 
@@ -185,6 +191,8 @@ def _split_traj(self, traj, min_angle=45, min_speed=0, min_length=0):
 ```
 
 First the copy, something we really try to avoid in Fastkit-Mobility, happens for each trajectory in the collection of trajectories - this is responsible for just 0.3% (0.2 s) of the run: pretty low, there are only 182 trajectories object, and only the object is being copied not the underlying data. Now, the creation of the direction and speed columns take around 3.3% (1.8 s) and 13.9% (7.4 s) of the run. But that is mostly not maths: the geodesic distance, the bearing formula and the angle test add up to 4.5 s, about 8% of the run.
+
+### Speed and direction
 
 If you now take a look at the computation of the speed column, which is easier to explain first and basically computes the distance between the two points and divides the time between them, you see that several things are [happening](https://github.com/movingpandas/movingpandas/blob/main/movingpandas/trajectory.py#L1520).
 
@@ -287,6 +295,8 @@ def calculate_initial_compass_bearing(point1, point2)
 
 Again, it works one row at a time. The formula itself, including reading the shapely coordinates, takes 0.1 s over the whole run: about 1 microsecond per point.
 
+### Building the segments
+
 Now, we can proceed to the rest of the \_split\_traj function:
 
 ```python
@@ -367,6 +377,8 @@ Out of the 53.5 s for 99,407 points, assembling the segments (drop, previous poi
 
 <Figure src={movingpandas_breakdown} alt="Stacked bar of where the 53.5 seconds of movingpandas go. Where the 53.5 s of movingpandas' angle-change split go, as shares of the whole run (99,407 points, 182 users, one process, movingpandas 0.23.0). Coral is rebuilding segments, grey is Python bookkeeping, yellow is the actual maths. Per-call costs are the total divided by the number of calls." caption="Shares of the 53.5 s angle-change run (99,407 points)." captionSide="right" />
 
+### Multiprocessing
+
 Before I show how fastkit-mobility does this thousands of times faster, let's take a look at how movingpandas adds multiprocessing to its functions:
 
 ```python
@@ -399,7 +411,9 @@ def split_list(a, n):  # source: https://stackoverflow.com/a/2135920/449624
 
 It basically splits the trajectories for each process, and because it is process-based (needed to get around the GIL) multiprocessing, it copies all the data for each process. This copy is not free, but because things are so slow, you don't notice. There is a subtle detail: `self._split_traj_collection` is a bound method, so pickling it also pickles `self`, and `self.traj` is the whole collection. I measured it: for the 100k-point sample the dataset pickles to 5.4 MB and the callable to the same 5.4 MB, once per task, so 70 MB is sent to the workers (13x the data), plus 1.3 s of pickling going in and 0.8 s coming back. At 1M points (measured on an observation-gap run of the same collection) it is 690 MB of pickling for a 53 MB collection. That is a small price here, 2.1 s of a 19.3 s run, but it grows with the data.
 
-And as you saw on the benchmarks at the start, this greater memory cost creates only a small speedup. 
+And as you saw on the benchmarks at the start, this greater memory cost creates only a small speedup.
+
+## Inside Fastkit-Mobility
 
 Now, drum roll 🥁 .... It is time to show Fastkit-Mobility does that so much faster. And for that, claude prepared a nice picture that shows the difference of the data layout to help you understand this difference:
 

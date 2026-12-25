@@ -40,6 +40,8 @@ Mobility analysis informs governments and business in the decisions they take. T
 
 As people move through cities in similar ways, the methods used to study mobility share some patterns. For example, a decision maker may be interested in how much time people spend commuting, how far are their trips, how many trips and how many locations they visit on a single day. These questions and many others are a very common part of analyzing mobility. Besides that, the data doesn't come cleanly. Most times, the GPS records need to be organized in stay locations and trips, and the bizarre points need to be removed. This kind of data pre-processing is special to mobility data analysis and also very common. As these operations are pretty common, developers started packaging them on ready-to-use libraries. One of the main ones is scikit-mobility.
 
+## scikit-mobility today
+
 Scikit-mobility appeared around 2019, led by Luca Pappalardo, Filippo Simini, Gianni Barlacchi, Roberto Pellungrini. It implemented several common mobility metrics,  such as jump lengths, radius of gyration. It also implemented data cleaning methods, like noise detection and stop detection. Finally, it provided data structures to better organize your analysis and also cared about privacy, synthetic data generation and easy plotting functions. This incredible library is one of the most famous mobility libraries, with more than 800 stars, 260 citations and the reference in terms of human mobility analysis.
 
 <figure class="viz not-prose">
@@ -60,7 +62,9 @@ The library pins, with their `pyproject.toml`, geopandas to ">=0.10.2,<0.11", wh
 </figure>
 
 
-It is not like these libraries are slow, they are very *very* slow... But this is not something that is easy to *notice*. Ok... How can something be slow, but hard to detect? Well, for non-experienced folks, if your well established mobility library takes some minutes to compute the radius of gyration, you just assume that this is the *normal* time it takes to compute the radius of gyration. Even, if you're more experienced, you know that Python is not very fast, and probably is accustomed with more time-expensive workflows. So again, unless you're obsessed with performance, just like I've become, you just assume that things are normal. 
+It is not like these libraries are slow, they are very *very* slow... But this is not something that is easy to *notice*. Ok... How can something be slow, but hard to detect? Well, for non-experienced folks, if your well established mobility library takes some minutes to compute the radius of gyration, you just assume that this is the *normal* time it takes to compute the radius of gyration. Even, if you're more experienced, you know that Python is not very fast, and probably is accustomed with more time-expensive workflows. So again, unless you're obsessed with performance, just like I've become, you just assume that things are normal.
+
+## How Fastkit-Mobility started
 
 But, in the end of 2025, when I started a internship as a undergrad from Brazil at the TRiBE team in INRIA, under the supervision of Aline Carneiro Viana, I also accepted that waiting some time for the radius of gyration was something *normal*. I've even written my own numpy-based faster version, so that the waiting time was *normal*. I did not worry about that for some weeks, but my research focus was urban simulations, and as I had more and more simulations results and more and more metrics to compute and compare between simulations and real mobility traces, I noticed that things are taking a lot of time. And this bothered me a lot. But during my internship I was still working and developing the methodology of the work that I presented at Sigspatial 2026, so I did not have the time to investigate this further. After coming back to Brazil in the end of march of 2026, everyone was talking about how claude code was a game-changing tool, so I decided to try it out. To deal with my frustration, I've asked it to re-write some of the common functions from scikit-mobility using Rust. This idea came after seeing projects like Polars, which implements Pandas-like functionality in Rust, with a python interface and is several times faster. In the end, claude had produced a 5-10x faster version by using Rust.
 
@@ -72,6 +76,8 @@ But, in the end of 2025, when I started a internship as a undergrad from Brazil 
 I really loved how cool and easy was this process, and then, on the weekends, started adding more functionality from scikit-mobility to what would eventually become fastkit-mobility. But these functionalities are still on the range of 5-10x times faster. But, making things faster was so thrilling and exciting, and I decided to discover if things could be even faster. Then, on the following months, I spends many hours adding prints to understand how much time each line of code took, using different profilers to understand memory usage and why some simple lines seemed to suck a lot of the runtime. In the end, I had developed Fastkit-mobility which implements the functionality of 10+ mobility libraries while being hundreds (or even thousands) of times faster then them.
 
 In this blog post, I'm gonna describe exactly what makes the traditional mobility analysis libraries so slow, and the current shape of what makes fastkit-mobility so fast.
+
+## Where scikit-mobility spends its time
 
 For that, I'm going to use a simple example that is going to illustrate what makes the architecture of scikit-mobility (and other similar libraries) and fastkit-mobility so different, which allows fastkit to be faster.
 
@@ -280,6 +286,7 @@ Then, the rest of the function is also going to be very slow, which is why the h
 <figcaption>Where scikit-mobility spends its time: ~41% creating pandas objects, ~47.9% in the haversine.</figcaption>
 </figure>
 
+## How Fastkit-Mobility does it
 
 Now for a comparison, I'm going to show how fastkit-mobility handles the jump lengths computation, and why it can take less than 100ms:
 
@@ -341,6 +348,7 @@ Which I'm going to break down into several parts, to explain how it works.
 <div class="flow"><div class="step"><b>1</b><span>any DataFrame</span></div><div class="step"><b>2</b><span>columns as Arrow</span></div><div class="step"><b>3</b><span>user ranges</span></div><div class="step"><b>4</b><span>parallel Rust</span></div><div class="step"><b>5</b><span>your DataFrame back</span></div></div>
 </figure>
 
+### Dataframes and Arrow
 
 ```python
 df = nw.from_native(unwrap_native(traj))
@@ -374,6 +382,7 @@ This piece of code is just to make the function flexible with different column n
 <div class="flow"><div class="step"><b>Python</b><span>dynamically typed</span></div><div class="step"><b>Arrow</b><span>typed, contiguous columns</span></div><div class="step"><b>Rust</b><span>compiled, strongly typed</span></div></div>
 </figure>
 
+### User ranges
 
 ```python
 uid_values, indices, ends = _build_user_ranges_auto(
@@ -495,6 +504,7 @@ Now, this user ranges building operation can be applied to any metric or functio
 <div class="flow"><div class="step"><b>User ranges</b><span>uid_values, indices, ends</span></div><div class="step"><b>Any per-user metric</b><span>jump lengths, radius of gyration</span></div><div class="step"><b>Parallel Rust</b><span>users are independent</span></div></div>
 </figure>
 
+### The Rust kernel
 
 Now, for the jump lengths actual computation:
 
@@ -663,6 +673,8 @@ if uid_col is None:
 
 return _to_native({uid_col: uid_values, "jump_lengths": jump_values}, df)
 ```
+
+## Takeaways
 
 Overall, there are several things that make fastkit-mobility faster, and is hard to separate things in a clear way, but the main takeaways is:
 - Take control of the memory usage. Writing/Reading to memory is very expensive, and taking the control to avoid unnecessary and hidden memory costs makes a huge difference.

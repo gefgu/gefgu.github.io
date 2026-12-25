@@ -22,6 +22,8 @@ It will be our guide for the next steps, as we tackle these hot paths one by one
 
 ---
 
+## Segment ids without a column
+
 Ok, let's start with the dirChange column, for some reason, movingpandas spends a lot of time creating this column, writing to each on every single iteration of the python loop, doing a groupby on it (which creates small dataframes), and then dropping it from all of these dataframes:
 
 <Figure src={code_gutter} alt="The movingpandas angle-change loop and the Fastkit-Mobility Rust kernel side by side, with the share of the 53.5 s movingpandas run next to each expensive line." caption="Percentages are shares of the 53.5 s run." captionSide="right" />
@@ -155,6 +157,9 @@ With this, and the `segment_ids[1:] != segment_ids[:-1]`, we will basically have
 This further reduces our time to about \~20s, with the function already about 3x times faster! Removing the groupby, which creates several intermediate objects, made things a lot faster!!
 
 ---
+
+## Vectorizing speed
+
 With this improved, let's go to the row-by-row speed computation and turn into a vectorized version:
 
 <CodeDiff title="_get_df_with_speed" before="7.5 s" after="140 ms" scope="function only">
@@ -226,6 +231,8 @@ Overall, this made the original \_get\_df\_with\_speed function that took around
 
 ---
 
+## Vectorizing direction
+
 Let's go to the add direction function now, making it vectorized:
 
 <CodeDiff title="add_direction" before="14 s" after="13 s" scope="angle split">
@@ -296,7 +303,9 @@ This is very similar to the speed one, instead of creating a column to be droppe
 
 This made the overall run from \~14s to 13s, not much, but cool enough!
 
---- 
+---
+
+## Two more bottlenecks
 
 Now, how to make it take around \~5s so we can say that movingpandas is now 10x times faster? Well, I asked claude, and it found two bottlenecks on anglesplitter. First, this line on the Trajectory constructor:
 
@@ -371,10 +380,16 @@ It copies the geometric objects into tuples for the computation, which again we 
 Taking a look at the overall angle splitter, we see that it takes around \~6s on a single process!! While not exactly a 10x speed-up, I will tell myself that we made movingpandas 10x faster today!
 
 
---- 
+---
+
+## The other splitters
+
 Now let's proceed to all the other 5 segmentation methods... Keep in mind that some of the modifications that we did already made the other segmentation methods and other parts of movingpandas faster...
 
 ---
+
+### Observation gap and speed
+
 Starting with the observation gap segmentation one:
 
 <CodeDiff title="ObservationGapSplitter" before="4 s" after="0.5 s">
@@ -446,6 +461,8 @@ def _split_traj(self, traj, speed, duration, min_length=0, max_speed=np.inf):
 Because it uses our speed vectorization and the updated observation gap it already went from \~14s to only \~1s! Yeah!!! This one is more than 10x faster!
 
 ---
+
+### Temporal
 
 Now, the TemporalSplitter
 
@@ -538,6 +555,8 @@ This made the original version of \~4s take only \~0.3s! Amazing!!!
 
 ---
 
+### Value change
+
 Now, finally the ValueChange splitter, which splits based on value changes:
 
 <CodeDiff title="ValueChangeSplitter" before="85 s" after="13 s">
@@ -604,6 +623,8 @@ It took the overall function from \~85s to only \~13s!! Amazing!
 
 ---
 
+### The Trajectory constructor
+
 Another optimization that I did at the start, but forgot to benchmark was this one:
 
 <CodeDiff title="Trajectory.__init__">
@@ -632,6 +653,8 @@ self.crs = self.df.crs
 I just think that is nice to check if the data is sorted and unique before doing the expensive operations! 
 
 ---
+
+## Results
 
 This concludes our task of making movingpandas 10x faster, now we can see the benchmarks and how it compares with fastkit-mobility
 

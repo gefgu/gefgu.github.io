@@ -18,6 +18,8 @@ If you've been reading the last posts, or know anything about the current Fastki
 
 <Figure src={projections} alt="Two views of Curitiba. On the left, a globe centred on South America with Curitiba marked, in WGS84 longitude and latitude (-49.2733, -25.4284). On the right, the street map of central Curitiba projected to UTM zone 22S, with a grid labelled in metres; the same point is at easting 673,648 and northing 7,186,491." caption="Land: Natural Earth. Streets: © OpenStreetMap contributors." />
 
+## Projections are simpler than I thought
+
 When working on [How to make movingpandas 10x faster?](https://gustavohsantos.com/blog/how-to-make-movingpandas-10x-faster/), I noticed that the library supports different kinds of projections, and the only thing they do is an if/else:
 
 ```python
@@ -43,6 +45,8 @@ To confirm that it would be easy enough, I looked at the [GeoArrow specification
 
 ---
 
+## Why indoor x/y data is interesting
+
 Now, why would it be interesting to support arbitrary x/y systems? I looked for some use cases, and found this [amazing recent paper](https://link.springer.com/article/10.1007/s41019-026-00358-6) (with an open [dataset](https://zenodo.org/records/19681005)) and this awesome [library](https://github.com/PedestrianDynamics/PedPy). Let's first explore the idea of the paper.
 
 Suppose you're a museum curator. How do you create the best experience for the visitors? Well... I suppose there are some guidelines and expertise in the field, but as a computer guy, I suggest looking at the data. The cool thing that [this paper](https://link.springer.com/article/10.1007/s41019-026-00358-6) did was to put a tag on some of the museum's visitors and track their positions. In this way, you have the mobility data of the museum. Then, you can compute the usual metrics, like stay locations and waiting times, to understand how much time people spend at each Point of Interest (a POI is like a specific exhibit) and the transitions between them:
@@ -58,6 +62,8 @@ The paper discusses a lot of other interesting analyses, but the key is that ind
 The figures above are from D. Vecchia, F. Hachem, D. Molteni, M. L. Damiani and G. P. Picco, [*Unleashing the Power of UWB for Indoor Mobility Analytics: A Museum Case Study*](https://doi.org/10.1007/s41019-026-00358-6), Data Science and Engineering (2026), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ---
+
+## PedPy and Fastkit-Mobility
 
 And there is even a nice open-source library for analyzing pedestrian movements: [PedPy](https://github.com/PedestrianDynamics/PedPy), which already applies some nice vectorization methods and has a lot of specific and cool methods for pedestrian movement. Check it out!
 

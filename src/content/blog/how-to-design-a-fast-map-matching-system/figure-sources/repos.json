@@ -1,0 +1,7 @@
+{
+  "checked": "2026-12-24",
+  "osrm": {"name": "OSRM", "language": "C++", "last_commit": "Dec 2026"},
+  "valhalla": {"name": "Valhalla", "language": "C++", "last_commit": "Dec 2026"},
+  "fmm": {"name": "Fast Map Matching (FMM)", "language": "C++", "last_commit": "Apr 2024"},
+  "barefoot": {"name": "Barefoot", "language": "Java", "last_commit": "Aug 2021"}
+}

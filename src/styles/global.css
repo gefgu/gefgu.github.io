@@ -23,6 +23,8 @@ body {
   --link: #0b5fd1;
   --rule: #e4e3de;
   --code: #f1f0ec;
+  /* Widest a figure may be when it breaks out of the text column; TableOfContents narrows it. */
+  --breakout: calc(100vw - 3rem);
 }
 html.dark {
   --bg: #161617;
@@ -96,6 +98,11 @@ a {
 }
 a:hover {
   opacity: 0.75;
+}
+
+/* Space above a heading after a jump to its #anchor. */
+main :is(h1, h2, h3, h4)[id] {
+  scroll-margin-top: 1.5rem;
 }
 
 main p {
@@ -184,6 +191,7 @@ header nav a:hover {
 }
 
 code:not(pre code) {
+  overflow-wrap: break-word; /* a long name must not widen the page on phones */
   background: var(--code);
   border-radius: 4px;
   padding: 0.1em 0.35em;

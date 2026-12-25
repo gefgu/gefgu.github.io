@@ -4,18 +4,20 @@ import PageLayout from "@layouts/PageLayout.astro";
 import Container from "@components/Container.astro";
 import GitHubCallout from "@components/GitHubCallout.astro";
 import BlogImageViewer from "@components/BlogImageViewer.astro";
+import TableOfContents from "@components/TableOfContents.astro";
 import { authorId, canonicalUrl, FASTMOB_PATH } from "../../lib/seo";
 import { SITE } from "@consts";
 import "katex/dist/katex.min.css";
 
 export async function getStaticPaths() {
-  const posts = (await getCollection("blog")).filter((p) => !p.data.draft);
+  // Drafts get a page under `npm run dev` only, for previewing; they stay out of builds and listings.
+  const posts = (await getCollection("blog")).filter((p) => !p.data.draft || import.meta.env.DEV);
   return posts.map((post) => ({ params: { slug: post.slug }, props: post }));
 }
 type Props = CollectionEntry<"blog">;
 
 const post = Astro.props;
-const { Content, remarkPluginFrontmatter } = await post.render();
+const { Content, headings, remarkPluginFrontmatter } = await post.render();
 const publishedAt = post.data.date.toISOString();
 const metadata = {
   "@type": "BlogPosting",
@@ -26,11 +28,17 @@ const metadata = {
 };
 const aboutFastmob = ["why-fastkit-mobility-is-so-much-faster", "how-to-find-friendships-in-the-city"].includes(post.slug);
 const { readingMinutes, wordCount } = remarkPluginFrontmatter;
+// One heading alone is not worth a table of contents.
+const sections = headings.filter((h) => h.depth === 2 || h.depth === 3);
+// A post that opens with a heading has nothing before it for an "Introduction" entry to point to.
+const opensWithHeading = post.body.replace(/^import .*$/gm, "").trimStart().startsWith("## ");
+const toc = sections.length > 1 && { headings: sections, startId: opensWithHeading ? undefined : "top" };
 ---
 
 <PageLayout title={post.data.title} description={post.data.description} image={post.data.image} publishedAt={publishedAt} structuredData={metadata}>
+  {toc && <TableOfContents {...toc} />}
   <Container>
-    <h1 class="animate">{post.data.title}</h1>
+    <h1 id="top" class="animate">{post.data.title}</h1>
     <p class="meta animate">
       <time datetime={publishedAt}>{publishedAt.slice(0, 10)}</time> · {readingMinutes} min read · {wordCount.toLocaleString("en")} {wordCount === 1 ? "word" : "words"}
       <button class="share-post" type="button" data-share-url={canonicalUrl(Astro.url.pathname)} data-share-title={post.data.title}>

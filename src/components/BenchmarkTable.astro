@@ -220,7 +220,7 @@ const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : `${(n / 1e
 
   @media (min-width: 1100px) {
     .bench {
-      width: min(calc(100vw - 3rem), 1100px);
+      width: min(var(--breakout), 1100px);
       position: relative;
       left: 50%;
       transform: translateX(-50%);

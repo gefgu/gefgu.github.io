@@ -1,0 +1,278 @@
+---
+title: "How to design a good (fast) map-matching system?"
+description: "Designing the whole user journey of a map-matching tool, from discovery to loyalty, so that it is fast to use and not only fast to run."
+date: 2026-01-04
+draft: true
+---
+
+import Figure from "@components/Figure.astro";
+import Pair from "@components/Pair.astro";
+import VideoFigure from "@components/VideoFigure.astro";
+import heroVideo from "./map-matching-hero.mp4?url";
+import heroPoster from "./hero-poster.jpg?url";
+import persona from "./icp_card.png";
+import tools_grid from "./tools_grid.png";
+import osrm_docker from "./osrm_docker.png";
+import osrm_source from "./osrm_source.png";
+import customer_journey from "./customer_journey.png";
+import niteroi_noise from "./niteroi_noise.png";
+import fmm_demo from "./fmm_demo.png";
+import fmm_requirements from "./fmm_requirements.png";
+import product_summary from "./product_summary.png";
+import walkthroughVideo from "./map-matching-walkthrough.mp4?url";
+import walkthroughPoster from "./walkthrough-poster.jpg?url";
+import TLDR from "@components/TLDR.astro";
+
+**A good (fast) map-matching system works like this:**
+
+<VideoFigure
+  src={heroVideo}
+  poster={heroPoster}
+  width={1600}
+  height={1000}
+  wide
+  caption="A mockup of the design target: commands and timings are not real yet. GeoLife trace, map © OpenStreetMap contributors."
+  description="Mockup animation of Fastkit map-matching. One command, pip install fastmob, installs it. On a Beijing map the noisy GPS points appear one by one, seen close up, then the view zooms out. A terminal types 'fastmatch match geolife.parquet' with the --projection, --keep-columns and --out options and reports 24,876,978 points in 31 seconds, 800,000 points per second, labelled as a design target, and the points snap onto the roads. Tabs show the same task in Python, Rust, and Claude or Codex. The camera zooms in and a button explains the method in three steps: find the roads near each point, score each candidate by distance, keep the most likely path."
+/>
+
+## Why speed matters to me
+
+I'm obsessed with making things faster. I developed **Fastkit-Mobility**, one of the most downloaded mobility libraries (~50K downloads), which makes [other libraries](/blog/why-fastkit-mobility-is-so-much-faster-than-movingpandas) feel like walking a marathon instead of running a 100-meter sprint. By this, I mean it takes a few seconds for tasks that would require many hours for other tools. I've also developed [**CityBehavEx**](https://arxiv.org/abs/2607.12086), an urban simulator. It can simulate 200x more residents in about 200x less time than similar simulators by Toyota ([**CitySim**](https://arxiv.org/abs/2506.21805)) and top universities ([**AgentSociety**](https://arxiv.org/abs/2502.08691)).
+
+But making something *execute* faster, even thousands of times faster, does not mean it is a **good** system. Tony Fadell, the guy behind the iPod and the iPhone, puts it best in his book *Build: An Unorthodox Guide to Making Things Worth Making*:
+
+> Your product isn’t only your product. It’s the whole user experience.
+
+After publishing my tools and research in big venues like **KDD**, **Sigspatial**, **EACL** and other conferences, I believed that making a great product and contribution was enough. That was when I received a rejection from the **EMNLP** conference, even after receiving the maximum score from 3 out of 4 reviewers. The reviewer who did not give me the maximum score? He put this in the title: *"The package does not install"*. Then, he proceeded to explain in lengthy detail everything he did to try to reproduce my work and how he was not able to. He said that he still believed in the contribution, but that was not enough for a top venue like EMNLP.
+
+The problem? I made a *fast* product, but did not care about the **whole user experience**. I did not make the whole user experience *fast*.
+
+Now, while you can read other posts of mine about how to implement *fast* tools for mobility analysis, in this blog post I'm going to show you only how to design a *good* map-matching system. A good map-matching system is a whole *fast* user experience. This guide is based on the feedback I'm receiving from Luca Pappalardo and the ***scikit-mobility*** team. They have lots of experience with mobility analysis and we are working together to bring an even faster mobility library, but from the user experience perspective. I'm also going to use some ideas from the book *Build: An Unorthodox Guide to Making Things Worth Making* by Tony Fadell.
+
+So let's design the Fastkit map-matching system `fastmatch`:
+
+---
+
+## Who this is for
+
+The first thing we need to *design* a good map-matching system is to define ***why*** it is important. And for that, we need to define to *whom* it might be important. The reason I might want fast map-matching is different from that of a transport planner, or a geographer, as we have different goals. As Tony Fadell puts it in *Build*:
+
+> Long before you figure out what a product will do, you need to understand why people will want it.
+
+It is difficult to understand other people's wants, so I will use myself as our **Ideal Customer Profile (ICP)**.
+
+As [**PostHog**](https://posthog.com/newsletter/ideal-customer-profile-framework) describes, we need 3 things for our ICP:
+
+> 1. Things our customers need
+> 2. Things our customers have
+> 3. Things our customers don't need
+
+So, **what does our ICP need?** First of all, he needs to match his noisy GPS data to the road network **accurately**. Then, he needs it to be **easy to use and install**. Finally, he needs it to be **fast and intuitive to explain** how it works.
+
+**What does our ICP have?** **Python** and "terminal" knowledge. **Claude Code** and **Codex** subscriptions.
+
+**What doesn't our ICP need?** A **long installation** process; more than **1 command** to install; more than **2 functions** to do the map-matching process.
+
+<Figure src={persona} alt="Ideal customer card for Gustavo, a mobility researcher. Needs: accurate matching of noisy GPS, easy install and use, and something fast that is quick to explain. Has: Python and the terminal, and Claude Code and Codex subscriptions. Doesn't need: a long installation, more than one install command, or more than two matching functions." />
+
+{/* As knowing why other people want what they want is tough, I will choose myself as the ideal persona of this fast map-matching system. Knowing myself, I know I'm obsessed with fast things, so I really want the *fastest* map-matching system. Also, I want something I can trust that is going to give me an accurate result. And I want it to be fast to use. My idea is to be able to ask Claude and then see the matched coordinates before I start another task while waiting for it. I don't want confirmation questions about obscure installation protocols, nor for it to take long if my usage limit makes me install and use it by myself. Finally, I want something easy to explain. Something that if someone asks at a conference how I matched the GPS coordinates of my research, I can answer confidently, with the minimum preparation time. That is, something that is fast to understand and use for my research. We can summarize our persona like this:
+
+<Figure src={persona} alt="Persona card. Gustavo, in May, a mobility researcher working on NetMob bus GPS. The job: clean noisy bus GPS, compare distance to the straight line, count stops and lane speeds. How I work: ask Claude or Codex, move on to the next task while it runs, explain the method when someone asks. What puts me off: long install guides, confirmation questions, downloading map data by hand, heavy papers." />
+
+- Wants the fastest tool.
+- Wants it to be accurate.
+- Wants it to be fast to start using.
+- Wants it to be fast to understand how it works.
+- Wants to match its raw data to the map for downstream tasks. */}
+
+## What exists today
+
+Now that we have our ideal customer (myself!), we can start asking ourselves *why* my ideal customer needs a new fast map-matching system.
+
+Well, a quick search can provide you with some map-matching systems: [**Barefoot**](https://github.com/bmwcarit/barefoot), [**Valhalla**](https://github.com/valhalla/valhalla), [**FMM**](https://github.com/cyang-kth/fmm) and [**OSRM**](https://github.com/Project-OSRM/osrm-backend).
+
+<Figure src={tools_grid} alt="The top of the GitHub README of four projects. OSRM, C++, last commit December 2026: a high performance routing engine whose services include Match, which snaps noisy GPS traces to the road network. Valhalla, C++, last commit December 2026: a routing engine that also includes map matching. Fast Map Matching, C++, last commit April 2024: logo, build badges and links to the wiki and docs. Barefoot, Java, last commit August 2021: a library for online and offline map matching." caption="The four READMEs, captured on 24 December 2026." />
+
+Starting with the most popular one: **Open Source Routing Machine**. It is implemented with C++ and sells itself as a high-performance routing engine, with map-matching capabilities. Unfortunately, if you take a look at the readme, there is **no explanation, quick example or benchmark** that shows me that their map-matching is fast or how it works. Also, for the installation, they either require Docker with a lengthy step-by-step (don't make me read...), or building from source. This last step requires several C++ related tools and some lines of commands to install it. Both methods seem like they can take long... Not what our ideal consumer wants...
+
+<Pair
+  a={osrm_docker}
+  altA="The 'Using Docker' section of the OSRM README: a long page of downloading a map extract, several docker run commands with explanations, a request with curl, an optional frontend, Docker group permissions and a table of image tags."
+  b={osrm_source}
+  altB="The 'Building from Source' section of the OSRM README: install a C++20 compiler, CMake, Ninja and autotools packages, bootstrap vcpkg, then configure, build and install; the first configure builds every dependency from source."
+  caption="OSRM's two ways to install: Docker (left) or building from source (right)."
+/>
+
+Another project is **Valhalla**. It made me go to the documentation and search for the API reference of how to use the map-matching. Then, it presented me with a **lengthy explanation** of how it works (not so fast for my understanding). Also, its download, despite being a simple pip install, is kind of hidden. And I still don't know if it is a fast tool for my use case...
+
+We also have the old **Barefoot** project, but it has been **5 years since its last commit** and it is implemented in **Java**. Don't get me wrong, but this doesn't look like a fast language to me...
+
+Finally, the **closest competitor** to our system: [**Fast Map-Matching**](https://github.com/cyang-kth/fmm). It has several nice features on the readme. Nice animated illustrations of what it is capable of. Has "fast" in the name. The examples are easy to find. It is made with a fast language: C++. Despite not being updated in the last 6 years, the project looks almost like what our ideal consumer would like. Unfortunately, it also lists a **big list of requirements** for its installation. Also, it requires me to download the data by myself using **osmnx** (which is another hurdle to install). It is almost what our ICP needs, but not enough. Luckily, it can give insights into how to develop our own fast map-matcher.
+
+<Pair
+  a={fmm_demo}
+  altA="A demo from the FMM README: a map of Stockholm where a drawn orange line is matched to streets as a blue route, with sliders for the number of candidates, the search radius and the GPS error."
+  b={fmm_requirements}
+  altB="The FMM requirements list: a C++11 compiler with OpenMP, CMake, GDAL, Boost Graph, Boost Geometry, Boost Serialization and swig, with a note to get the road input as a shapefile downloaded with osmnx."
+  caption="From the FMM README: one of its demos (left) and its requirements (right)."
+/>
+
+<TLDR label="Disclaimer">
+
+These are all great products, with years of history that helped thousands of people. What I'm trying to do here is learn from them, and build something that will be a better product for myself.
+
+</TLDR>
+
+So, *why* does our ideal consumer need a new *fast* map-matching system? Because **none of the existing tools** feels fast enough for our *lazy* and *obsessed* consumer. So, let's design something faster for him.
+
+---
+
+## Designing the Customer Journey
+
+To guide our process, I'm going to use the **customer journey** defined in *Build*:
+
+<Figure src={customer_journey} alt="The customer journey in eight steps, left to right: 1 Awareness, 2 Education, 3 Acquisition, 4 Product, 5 Onboarding, 6 Usage, 7 Support, 8 Loyalty." />
+
+This blog post will give an overview of the whole process, with shorter posts explaining better how to actually implement each part of the design.
+
+Let's start with **Awareness**:
+
+---
+
+### Awareness
+
+The first step of the consumer journey is **discovering the system**. To help us, it is important to go back to our ICP and have a clear scenario of when he will feel the need to search for a map-matching tool.
+
+For that, I'm going to use the [**NetMob 2026 Data Challenge**](https://netmob.org/www26/datachallenge.html), which asks researchers to find interesting new insights from high-quality GPS traces from buses in Niterói, Rio de Janeiro, Brazil. I've not participated this year, but suppose I wanted to. Let's imagine I've plotted the data, and the GPS looked noisy, which would affect distance and speed calculations:
+
+<Figure src={niteroi_noise} alt="Two street maps of Niterói with a bus route in yellow and simulated noisy GPS points in red, joined by red lines. The whole route is 4.78 km along the road and 5.41 km along the points, 13% more. The zoom on the worst jump shows the line zigzagging across the road, with dashed lines from each point to the road." caption="Illustration with invented GPS noise on a real route, not NetMob data." />
+
+At this moment, our ideal customer would like to fix it and then only work with the processed data. Probably, he would just ask Claude Code/Codex to "fix it". Unfortunately, past experience showed this can *backfire*, giving results that will cause problems later. So, he will probably ask Claude if there is a **good and fast tool** to handle it. And this [paraphrased answer](https://newsletter.posthog.com/p/your-product-is-a-feature-of-claude) can convince the customer to use it right away (I will explain in the education part how this might happen). Or, depending on the customer's mood, he will search, to verify the tool for himself, and expect to find it in the first results of a Google Search with enough evidence it is the right tool for him (Education).
+
+So for our fast map-matching system to be discovered it needs 3 things:
+
+- Be suggested by AI (AEO -> Answer Engine Optimization)
+- Appear on Google search (SEO -> Search Engine Optimization)
+- Quickly assure you that it is worth more than 5 seconds of your time.
+
+---
+
+### Education
+
+If our ideal customer stays for more than 5 seconds, then we need to show him, in the *fastest* way possible, that this is the *fast* tool for him. The first thing he wants is to see that the tool does what he wants: taking the noisy GPS data and fixing it nicely. So, the first thing he needs to see is a **GIF** that shows not only that the noisy GPS data can be "fixed", but that it is easy to do it and the result comes out fast. Like I did at the start of this blog post. Then, he wants to know if it is accurate, with external benchmarks showing it is **as accurate** as other tools. Then, some bars showing points per second and how much faster it is when compared to other tools.
+
+The most important thing is to know that when the user sees "map-matching", he is already going to know that the system is in the "map-matching" market. As [**April Dunford**](https://www.aprildunford.com/) puts it in [*Obviously Awesome*](https://www.aprildunford.com/books):
+
+> Declaring that your product exists in a market category triggers a set of powerful assumptions.
+
+So our ideal consumer will already assume that our product matches noisy GPS data to the map; what he doesn't know is what sets our product apart from other tools that he might be familiar with.
+
+Myself from two years ago would probably try to implement a quick workflow with geopandas by hand based on Google searches and several prints and plots to understand the data. In this case, it would have been interesting to show how much our ICP would save using `fastmatch` instead of **geopandas**.
+
+But now, I would probably ask Claude to make me a comparison of the existing tools. And I would select the one that better fills my needs (see [Who this is for](#who-this-is-for)). So I need reproducible evidence that it is **as accurate** as, and **faster** than, other tools, because the most important thing is getting the job done correctly. Then, I need to know that it is **easy to install and to use**. Finally, an **intuitive explanation** of how the algorithm works, so I can explain it to someone else.
+
+How to actually do this? I believe an **animated illustration** like the one at the top of this article is essential, with a little bit more detail for each block and the benchmarks, because it would be visible on a web screen. Also, the info should be great for SEO and AEO, so it can get found and paraphrased, containing what we want the user to know: That `fastmatch` satisfies our ICP's needs.
+
+Another concern from our ICP might be if the product is not just **AI slop**. As this product will make heavy use of AI tools, even with good techniques, it can leave traces that might turn people off. I've not seen much content about this, but I believe there are two ways to prevent this:
+
+1. The most important one is **social proof**. Showing your product is trusted by other people is one of the best ways to present itself as reliable. While reviews and evidence of usage are great, our newborn product doesn't have that yet. Other things that can be used are the reputation of the authors and their connections, which can establish some social validation.
+2. This one is my own take: **Using your face**. What you don't see in AI slop is actual people. I believe that seeing a human face guiding you through a 15-30s walkthrough example, with his actual voice and face, makes this less AI and more real. I've never seen anyone talking about this technique, but I think it makes sense for small projects with no big social proof (like a Series A).
+
+<VideoFigure
+  src={walkthroughVideo}
+  poster={walkthroughPoster}
+  width={1280}
+  height={800}
+  caption="A mockup of a walkthrough with my face on it, here as a still photo with captions."
+  description="Five-second mockup walkthrough. The author's photo sits beside captions that change over a map: 'Hi, I'm Gustavo. See these jumpy GPS points?', then 'One command puts them back on the road.' as the points snap to the road, then 'It picks the most likely path, not just the nearest road.'"
+/>
+
+---
+
+### Acquisition
+
+Acquisition is all about making it *fast* for the user to get started. In our case, making it easy and *fast* for the user to install and to trust the installation. For it to be easy and *fast*, it needs to be a **single command**, just like [**Astral's uv**](https://github.com/astral-sh/uv):
+
+```bash
+# On macOS and Linux.
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+This is simple and fast to use. We rely on the education that we did for the customer to try it out.
+
+As for the installation being *fast*, this is something else that the product needs to offer, and it needs to be well made.
+
+For the language bindings, it should work like `pip install fastmob`. Nice and simple.
+
+For the coding agents, I believe that allowing the person to see a prompt like this and copy it into his coding agent may help him to get started:
+
+> Read `https://fastmatch.example/agent-setup.md` and follow the instructions to install FastMatch, acquire its Agent Skill, and verify that everything works on my machine.
+
+Even if there is not enough space on the website to show the full prompt, the person can audit a 2-3 line prompt and he probably trusts his coding agent.
+
+---
+
+### Product
+
+Now, into the product itself. The product is what will actually bring value to the customer. I will try to keep it simple and fast to imagine:
+
+- **Faster** in both execution and installation than the other alternatives.
+- Matching the **accuracy** of the other tools.
+- Functionalities:
+  - A function to load the **Overture Maps** road network.
+    - Allows specifying road, walking, bus, rail and other modes for the network fetching.
+    - Has a default (can be overridden) output path.
+    - Clean and reusable result.
+  - A function to map-match your raw data to the road network.
+    - It creates new columns or updates your raw columns and returns in the same shape, be it a data frame or a file.
+- Simple, portable and compatible.
+- Integrations
+  - A standalone Rust CLI tool which takes an input file and then returns a new file, with the full functionality.
+  - A Rust binding.
+  - A Python binding on **Fastkit-Mobility**.
+
+<Figure src={product_summary} alt="The planned product in one picture. First, load_roads gets the network from Overture Maps: road, walking, bus, rail and more, with a default output path you can override. Second, map_match takes a data frame or a file, adds or updates columns and returns the same shape. Both are used from a Rust CLI, a Rust binding and a Python binding in Fastkit-Mobility." caption="Planned design: the function names may still change." />
+
+---
+
+### Onboarding
+
+Onboarding is the step for when the user has already acquired the product, and we are trying to help him get what he wants as *fast* as possible.
+
+The education already made the user choose and install the product, so we need to give him the information about how to use it in a clear way.
+
+This means a **clear and scannable reference** with the functionalities, its accepted input and output formats and the configurable parameters.
+
+This also means **short and clear examples**. The ideal is to be able to have examples, with actual real-world workflows, which can be explained in about 15s-30s. It should have both the static and video options (with the real human behind it!), to guide the user.
+
+---
+
+### Usage
+
+Usage is simple. It refers to how the customer uses the product. As we have only two main functionalities in `fastmatch`, this means they should be **easy to use, fast and accurate**.
+
+How do we know if it is actually usable? As I represent the ideal customer, I can do two things: (1) **record myself** and the screen while I use the product; (2) use the product and **critique it**, as if it were a product from someone else. Ideally, this would happen with other people and I would use techniques from books like *The Mom Test*, but we are not there yet.
+
+---
+
+### Support
+
+Support means assuring the customer that when he has some issue, the product team will be able to fix it *fast* and reliably.
+
+I don't have much experience with that part. The thing I think is important is:
+
+An organized **issue tracker** on GitHub, with an easy-to-fill template for users and AI agents.
+
+I've also never read about it, but I believe that a promise to fix the issue in up to **48 hours**, with the track record to prove it, will make the person trust the support of the product.
+
+---
+
+### Loyalty
+
+Loyalty is all about keeping your customer engaged with the brand.
+
+I think I'm loyal to some startups with good newsletters that made me follow them even without using their product (**PostHog**). I'm trying something similar by writing this blog post, but for our product I think something simpler is the main thing: make sure the **whole customer experience is good**, and they will probably come back and recommend it to their friends - just like I do :)
+
+---
+
+In this blog post, we followed the customer experience from the book *Build: An Unorthodox Guide to Making Things Worth Making* and some guidelines and tips from other sources to help us design a fast map-matching system. In the following posts, I will actually implement these things and in the future, I will write another post reflecting on what I learned in the process and how you should think about designing the system.

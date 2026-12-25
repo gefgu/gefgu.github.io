@@ -41,7 +41,7 @@ const beside = Boolean(caption) && captionSide === "right";
       grid-template-columns: minmax(0, 1fr) 13rem;
       gap: 1.5rem;
       align-items: center;
-      width: min(calc(100vw - 3rem), 1380px);
+      width: min(var(--breakout), 1380px);
       position: relative;
       left: 50%;
       transform: translateX(-50%);
