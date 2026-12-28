@@ -3,7 +3,7 @@ title: "Interest Networks (iNETs) for Cities: Cross-Platform Insights and Urban 
 authors: "Gustavo H. Santos, Myriam Delgado, Thiago H. Silva"
 venue: "ACM KDD 2025 Undergraduate and Masters Consortium"
 date: 2025-08-03
-pdfUrl: "/papers/kdd2025_inets.pdf"
+pdfUrl: "/papers/2025-kdd-umc/paper.pdf"
 externalUrl: "https://kdd2025.kdd.org/undergraduate-and-masters-consortium/"
 description: "Coarser geographic units show stronger agreement between Google Places and Foursquare interest networks. Finer scales reveal platform-specific patterns that inform an explainable urban recommendation system."
 ---
