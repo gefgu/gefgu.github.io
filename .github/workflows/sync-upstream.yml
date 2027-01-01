@@ -23,6 +23,7 @@ jobs:
           path: upstream
           fetch-depth: 1
 
+      # Keep the legacy Fastmob redirects owned by this repository.
       - name: Copy upstream site files
         run: >-
           rsync -a --delete
@@ -32,6 +33,8 @@ jobs:
           --exclude='node_modules'
           --exclude='.astro'
           --exclude='dist'
+          --exclude='/src/lib/legacy-fastmob-paths.json'
+          --exclude='/src/pages/fastmob/'
           upstream/ ./
 
       - name: Commit and push changes
